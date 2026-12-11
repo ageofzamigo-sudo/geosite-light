@@ -1,0 +1,55 @@
+name: build
+
+on:
+  schedule:
+    - cron: '0 */6 * * *'   # каждые 6 часов
+  workflow_dispatch: {}      # ручной запуск из вкладки Actions
+  push:
+    branches: [main]         # срабатывает при изменении categories.txt / build.py
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.12'
+
+      - name: Build geosite.dat
+        run: python3 build.py
+
+      - name: Compare with published version
+        id: diff
+        run: |
+          NEW=$(sha256sum geosite.dat | cut -d' ' -f1)
+          OLD=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/release/geosite.dat.sha256sum" 2>/dev/null | tr -d ' \r\n' || echo none)
+          echo "new=$NEW"
+          echo "old=$OLD"
+          if [ "$NEW" != "$OLD" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Publish to release branch
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          set -e
+          rm -rf release-ws
+          if git ls-remote --heads origin release | grep -q release; then
+            git clone --depth 1 -b release \
+              "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}" release-ws
+          else
+            git clone --depth 1 "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}" release-ws
+            cd release-ws && git checkout -b release && cd ..
+          fi
+          cp geosite.dat geosite.dat.sha256sum BUILD_TAG release-ws/
+          cd release-ws
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git add -A
+          git commit -m "geosite: rebuild from upstream $(cat BUILD_TAG)"
+          git push origin HEAD:release

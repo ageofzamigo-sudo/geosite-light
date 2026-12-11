@@ -1,0 +1,8 @@
+# Список категорий: name=url, {TAG} — актуальный тег релиза runetfreedom/russia-blocked-geosite
+# RU-списки из релиза runetfreedom/russia-blocked-geosite:
+#   ru-blocked, ru-blocked-all, antifilter-download, antifilter-download-community,
+#   refilter, category-ads-all, win-spy, win-update, win-extra, google, youtube, discord, private
+# Community-категории (v2fly/domain-list-community/master/data/<имя>):
+#   reddit, google, youtube, discord, private, category-ads, gfw, ...
+ru-blocked=https://github.com/runetfreedom/russia-blocked-geosite/releases/download/{TAG}/ru-blocked.txt
+reddit=https://raw.githubusercontent.com/v2fly/domain-list-community/master/data/reddit
