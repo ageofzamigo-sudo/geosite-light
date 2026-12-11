@@ -1,8 +1,14 @@
-# Список категорий: name=url, {TAG} — актуальный тег релиза runetfreedom/russia-blocked-geosite
-# RU-списки из релиза runetfreedom/russia-blocked-geosite:
+# ДОБАВЛЯЕмые к базе категории: name=url, {TAG} — актуальный тег runetfreedom/russia-blocked-geosite
+# ВАЖНО: не добавлять категорию с именем, которое уже есть в базе
+# (база: SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat)
+#
+# RU-списки (из релиза runetfreedom):
 #   ru-blocked, ru-blocked-all, antifilter-download, antifilter-download-community,
 #   refilter, category-ads-all, win-spy, win-update, win-extra, google, youtube, discord, private
+#   -> https://github.com/runetfreedom/russia-blocked-geosite/releases/download/{TAG}/<имя>.txt
+#
 # Community-категории (v2fly/domain-list-community/master/data/<имя>):
-#   reddit, google, youtube, discord, private, category-ads, gfw, ...
-ru-blocked=https://github.com/runetfreedom/russia-blocked-geosite/releases/download/{TAG}/ru-blocked.txt
+#   reddit, discord, google, youtube, private, category-ads, gfw, ...
+#   -> https://raw.githubusercontent.com/v2fly/domain-list-community/master/data/<имя>
+
 reddit=https://raw.githubusercontent.com/v2fly/domain-list-community/master/data/reddit
