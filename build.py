@@ -117,12 +117,16 @@ def main():
             continue
         name, url = line.split("=", 1)
         url = url.replace("{TAG}", tag)
+        # Xray/Happ core uppercases the geosite: tag before lookup
+        # (rule_parser.go: code = strings.ToUpper(code)), and all
+        # categories in the base file are stored uppercase.
+        name = name.strip().upper()
         print("fetch %s <- %s" % (name, url))
         rules = parse_list(fetch(url))
-        entry = build_entry(name.strip(), rules)
+        entry = build_entry(name, rules)
         out += entry
         total += len(rules)
-        print("%-24s %8d rules" % (name.strip(), len(rules)))
+        print("%-24s %8d rules" % (name, len(rules)))
 
     data = bytes(out)
     sha = hashlib.sha256(data).hexdigest()
