@@ -1,11 +1,15 @@
 #!/usr/bin/env python3
-"""Build a compact geosite.dat from category list files.
+"""Build a compact geosite.dat.
 
-Reads categories.txt (one `name=url` per line, {TAG} = latest upstream
-runetfreedom tag), downloads the lists, and writes:
-  geosite.dat            - protobuf GeoSiteList (v2ray/Xray/sing-box/mihomo format)
+Base: an existing geosite.dat (protobuf GeoSiteList), taken as-is.
+Additions: categories.txt (one `name=url` per line, {TAG} = latest upstream
+runetfreedom tag). Each addition is downloaded, parsed, and appended to the
+base file as a new GeoSite entry.
+
+Writes:
+  geosite.dat            - merged protobuf GeoSiteList (v2ray/Xray/sing-box/mihomo)
   geosite.dat.sha256sum  - sha256 of the built file
-  BUILD_TAG              - upstream tag the lists were taken from
+  BUILD_TAG              - provenance (base + upstream tag)
 
 Pure standard library, deterministic output.
 """
@@ -15,6 +19,7 @@ import json
 import subprocess
 import sys
 
+BASE_DAT = "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat"
 UPSTREAM = "https://api.github.com/repos/runetfreedom/russia-blocked-geosite/releases/latest"
 
 
@@ -83,30 +88,29 @@ def parse_list(data: bytes):
     return rules
 
 
-def build_dat(categories) -> bytes:
-    buf = bytearray()
-    total = 0
-    for name, rules in categories:
-        gs = bytearray()
-        gs += field(2, 1, name.encode())  # GeoSite.country_code
-        for t, value in rules:
-            d = bytearray()
-            if t:
-                d += field(0, 1, t)
-            d += field(2, 2, value.encode())
-            gs += field(2, 2, bytes(d))  # GeoSite.domain[]
-        buf += field(2, 1, bytes(gs))    # GeoSiteList.entry
-        total += len(rules)
-        print("%-24s %8d rules" % (name, len(rules)))
-    print("total: %d categories, %d rules" % (len(categories), total))
-    return bytes(buf)
+def build_entry(name: str, rules) -> bytes:
+    """Build one GeoSite entry (field 1 of GeoSiteList) as raw bytes."""
+    gs = bytearray()
+    gs += field(2, 1, name.encode())  # GeoSite.country_code
+    for t, value in rules:
+        d = bytearray()
+        if t:
+            d += field(0, 1, t)
+        d += field(2, 2, value.encode())
+        gs += field(2, 2, bytes(d))  # GeoSite.domain[]
+    return field(2, 1, bytes(gs))    # GeoSiteList.entry
 
 
 def main():
+    # Resolve upstream tag (for {TAG} substitution in categories.txt)
     tag = json.loads(fetch(UPSTREAM))["tag_name"]
     print("upstream tag: %s" % tag)
 
-    cats = []
+    base = fetch(BASE_DAT)
+    print("base: %d bytes <- %s" % (len(base), BASE_DAT))
+
+    out = bytearray(base)
+    total = 0
     for raw in open("categories.txt", encoding="utf-8"):
         line = raw.strip()
         if not line or line.startswith("#"):
@@ -114,18 +118,21 @@ def main():
         name, url = line.split("=", 1)
         url = url.replace("{TAG}", tag)
         print("fetch %s <- %s" % (name, url))
-        data = fetch(url)
-        cats.append((name.strip(), parse_list(io.BytesIO(data).read())))
+        rules = parse_list(fetch(url))
+        entry = build_entry(name.strip(), rules)
+        out += entry
+        total += len(rules)
+        print("%-24s %8d rules" % (name.strip(), len(rules)))
 
-    out = build_dat(cats)
-    sha = hashlib.sha256(out).hexdigest()
+    data = bytes(out)
+    sha = hashlib.sha256(data).hexdigest()
     with open("geosite.dat", "wb") as f:
-        f.write(out)
+        f.write(data)
     with open("geosite.dat.sha256sum", "w") as f:
         f.write("%s  geosite.dat\n" % sha)
     with open("BUILD_TAG", "w") as f:
-        f.write(tag + "\n")
-    print("geosite.dat: %d bytes" % len(out))
+        f.write("base=%s\nupstream_tag=%s\n" % (BASE_DAT, tag))
+    print("geosite.dat: %d bytes (+%d added rules)" % (len(data), total))
     print("sha256: %s" % sha)
 
 
