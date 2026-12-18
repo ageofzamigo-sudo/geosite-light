@@ -34,18 +34,32 @@ jobs:
             echo "changed=true" >> "$GITHUB_OUTPUT"
           fi
 
-      - name: Check GITHUB_TOKEN
+      - name: Resolve and check publish token
         if: steps.diff.outputs.changed == 'true'
+        env:
+          TOK_SECRET: ${{ secrets.GITHUB_TOKEN }}
+          TOK_GITHUB: ${{ github.token }}
         run: |
-          echo "token prefix: ${GITHUB_TOKEN:0:7} len: ${#GITHUB_TOKEN}"
-          code=$(curl -s -o /tmp/tok_body.txt -w '%{http_code}' \
-            -H "Authorization: Bearer ${GITHUB_TOKEN}" https://api.github.com/user)
-          echo "GITHUB_TOKEN API status: $code"
-          cat /tmp/tok_body.txt
-          if [ "$code" != "200" ]; then
-            echo "GITHUB_TOKEN was rejected by the GitHub API (HTTP $code); cannot publish."
+          echo "env GITHUB_TOKEN len: ${#GITHUB_TOKEN}"
+          echo "secrets.GITHUB_TOKEN len: ${#TOK_SECRET}"
+          echo "github.token len: ${#TOK_GITHUB}"
+          TOK="${TOK_SECRET}"
+          if [ -z "$TOK" ]; then TOK="${TOK_GITHUB}"; fi
+          if [ -z "$TOK" ]; then TOK="${GITHUB_TOKEN}"; fi
+          echo "chosen token len: ${#TOK}"
+          if [ -z "$TOK" ]; then
+            echo "::error::GITHUB_TOKEN is empty on this runner via all access paths; cannot publish."
             exit 1
           fi
+          code=$(curl -s -o /tmp/tok_body.txt -w '%{http_code}' \
+            -H "Authorization: Bearer ${TOK}" https://api.github.com/user)
+          echo "API status: $code"
+          cat /tmp/tok_body.txt
+          if [ "$code" != "200" ]; then
+            echo "::error::publish token rejected by the GitHub API (HTTP $code); cannot publish."
+            exit 1
+          fi
+          echo "PUBLISH_TOKEN=$TOK" >> "$GITHUB_ENV"
 
       - name: Publish to release branch
         if: steps.diff.outputs.changed == 'true'
@@ -53,10 +67,9 @@ jobs:
           set -e
           rm -rf release-ws
           REPO_URL="https://github.com/${{ github.repository }}"
-          # Auth goes through the extraheader (same way actions/checkout does it),
-          # not through the URL: modern GITHUB_TOKEN values contain characters
-          # that break URL-embedded credentials on push.
-          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
+          # Auth via extraheader (same as actions/checkout): the token value
+          # contains characters that break URL-embedded credentials on push.
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "$PUBLISH_TOKEN" | base64 -w0)"
           if git ls-remote --heads "$REPO_URL" release | grep -q release; then
             git clone --depth 1 -b release "$REPO_URL" release-ws
           else
