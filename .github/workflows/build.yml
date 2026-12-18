@@ -37,7 +37,8 @@ jobs:
       - name: Check GITHUB_TOKEN
         if: steps.diff.outputs.changed == 'true'
         run: |
-          code=$(curl -s -D - -o /tmp/tok_body.txt -w '%{http_code}' \
+          echo "token prefix: ${GITHUB_TOKEN:0:7} len: ${#GITHUB_TOKEN}"
+          code=$(curl -s -o /tmp/tok_body.txt -w '%{http_code}' \
             -H "Authorization: Bearer ${GITHUB_TOKEN}" https://api.github.com/user)
           echo "GITHUB_TOKEN API status: $code"
           cat /tmp/tok_body.txt
