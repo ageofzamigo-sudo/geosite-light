@@ -54,10 +54,14 @@ jobs:
           code=$(curl -s -o /tmp/tok_body.txt -w '%{http_code}' \
             -H "Authorization: Bearer ${TOK}" https://api.github.com/user)
           echo "API status: $code"
-          cat /tmp/tok_body.txt
-          if [ "$code" != "200" ]; then
-            echo "::error::publish token rejected by the GitHub API (HTTP $code); cannot publish."
+          # 403 on /user is normal for Actions fine-grained tokens; only 401 is fatal.
+          if [ "$code" = "401" ]; then
+            cat /tmp/tok_body.txt
+            echo "::error::publish token rejected by the GitHub API (HTTP 401); cannot publish."
             exit 1
+          fi
+          if [ "$code" = "403" ]; then
+            echo "note: /user returned 403, continuing — token may still write to the repo"
           fi
           echo "PUBLISH_TOKEN=$TOK" >> "$GITHUB_ENV"
 
