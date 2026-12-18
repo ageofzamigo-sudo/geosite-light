@@ -27,11 +27,22 @@ jobs:
         id: diff
         run: |
           NEW=$(sha256sum geosite.dat | cut -d' ' -f1)
-          OLD=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/release/geosite.dat.sha256sum" 2>/dev/null | tr -d ' \r\n' || echo none)
+          OLD=$(curl -fsSL "https://raw.githubusercontent.com/${{ github.repository }}/release/geosite.dat.sha256sum" 2>/dev/null | cut -d' ' -f1 | tr -d '\r\n' || echo none)
           echo "new=$NEW"
           echo "old=$OLD"
           if [ "$NEW" != "$OLD" ]; then
             echo "changed=true" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Check GITHUB_TOKEN
+        if: steps.diff.outputs.changed == 'true'
+        run: |
+          code=$(curl -s -o /dev/null -w '%{http_code}' \
+            -H "Authorization: Bearer ${GITHUB_TOKEN}" https://api.github.com/user)
+          echo "GITHUB_TOKEN API status: $code"
+          if [ "$code" != "200" ]; then
+            echo "GITHUB_TOKEN was rejected by the GitHub API (HTTP $code); cannot publish."
+            exit 1
           fi
 
       - name: Publish to release branch
@@ -39,21 +50,26 @@ jobs:
         run: |
           set -e
           rm -rf release-ws
-          if git ls-remote --heads origin release | grep -q release; then
-            git clone --depth 1 -b release \
-              "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}" release-ws
+          REPO_URL="https://github.com/${{ github.repository }}"
+          # Auth goes through the extraheader (same way actions/checkout does it),
+          # not through the URL: modern GITHUB_TOKEN values contain characters
+          # that break URL-embedded credentials on push.
+          AUTH="AUTHORIZATION: basic $(printf 'x-access-token:%s' "${GITHUB_TOKEN}" | base64 -w0)"
+          if git ls-remote --heads "$REPO_URL" release | grep -q release; then
+            git clone --depth 1 -b release "$REPO_URL" release-ws
           else
-            git clone --depth 1 "https://x-access-token:${GITHUB_TOKEN}@github.com/${{ github.repository }}" release-ws
+            git clone --depth 1 "$REPO_URL" release-ws
             cd release-ws && git checkout -b release && cd ..
           fi
           cp geosite.dat geosite.dat.sha256sum BUILD_TAG release-ws/
           cd release-ws
           git config user.name "github-actions[bot]"
           git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git config http.https://github.com/.extraheader "$AUTH"
           git add -A
           if git diff --cached --quiet; then
             echo "release branch already up to date"
           else
             git commit -m "geosite: rebuild from upstream $(grep upstream_tag BUILD_TAG | cut -d= -f2)"
-            git push origin HEAD:release
+            git push "$REPO_URL" HEAD:release
           fi
