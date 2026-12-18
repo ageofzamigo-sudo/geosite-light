@@ -18,17 +18,27 @@ import io
 import json
 import subprocess
 import sys
+import time
 
 BASE_DAT = "https://cdn.jsdelivr.net/gh/SpeedeMiner/Geosite-ru-light@release/geosite_RU.dat"
 UPSTREAM = "https://api.github.com/repos/runetfreedom/russia-blocked-geosite/releases/latest"
 
 
-def fetch(url: str) -> bytes:
-    r = subprocess.run(
-        ["curl", "-fsSL", "--max-time", "600", "--user-agent", "geosite-light-builder", url],
-        capture_output=True, check=True,
-    )
-    return r.stdout
+def fetch(url: str, retries: int = 4, delay: int = 15) -> bytes:
+    """Download a URL; retry on transient failures (rate limits, 5xx)."""
+    for attempt in range(1, retries + 1):
+        try:
+            r = subprocess.run(
+                ["curl", "-fsSL", "--max-time", "600", "--retry", "3", "--retry-delay", "10",
+                 "--user-agent", "geosite-light-builder", url],
+                capture_output=True, check=True,
+            )
+            return r.stdout
+        except subprocess.CalledProcessError as e:
+            if attempt == retries:
+                raise
+            print("fetch failed (attempt %d/%d, exit %d): %s" % (attempt, retries, e.returncode, url))
+            time.sleep(delay * attempt)
 
 
 def enc_varint(n: int) -> bytes:
